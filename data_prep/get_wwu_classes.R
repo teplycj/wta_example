@@ -1,8 +1,4 @@
-# Requires: httr2, purrr, tibble, dplyr
-# Example:
-#   fall <- fetch_wwu_classes("202640")  # Fall 2026
-#   spring <- fetch_wwu_classes("202620")  # Spring 2026
-#   write.csv(fall, "wwu-classes-202640.csv", row.names = FALSE)
+# Requires: cli, data.table, dplyr, httr2, purrr, tibble
 
 `%||%` <- function(x, y) if (is.null(x)) y else x
 
@@ -17,6 +13,11 @@
 #' @return A tibble with one row per section meeting. Sections without a
 #'   meeting have one row with missing meeting fields.
 #' @export
+#' @examples
+#' \dontrun{
+#' fall <- fetch_wwu_classes("202640") # Fall 2026
+#' spring <- fetch_wwu_classes("202620") # Spring 2026
+#' }
 fetch_wwu_classes <- function(term, page_size = 500L, pause = 1) {
   stopifnot(
     is.character(term),
@@ -130,22 +131,32 @@ parse_wwu_sections <- function(sections) {
     dplyr::bind_rows()
 }
 
-download_wwu_list <- function(term_list, output_dir) {
+#' Download and save WWU class sections for several terms
+#'
+#' Writes one CSV per term. Existing files are kept unless `overwrite` is
+#' `TRUE`, because enrollment can change between downloads.
+#'
+#' @param term_list Named list of six-digit term codes. Names become file names.
+#' @param output_dir Folder for the output files. Created if missing.
+#' @param overwrite Replace existing files?
+#' @return The output file paths, invisibly.
+download_wwu_list <- function(term_list, output_dir, overwrite = FALSE) {
+  dir.create(output_dir, recursive = TRUE, showWarnings = FALSE)
+  files <- file.path(output_dir, paste0(names(term_list), ".csv"))
+
   cli::cli_progress_bar(
     "Downloading class list",
     total = length(term_list),
     clear = TRUE
   )
-  for (n in names(term_list)) {
-    dat <- fetch_wwu_classes(term_list[[n]])
-    file_name <- file.path(
-      output_dir,
-      paste0(n, ".csv")
-    )
-    data.table::fwrite(
-      x = dat,
-      file = file_name
-    )
+  for (i in seq_along(term_list)) {
+    if (file.exists(files[[i]]) && !overwrite) {
+      cli::cli_inform("Keeping existing file {.file {files[[i]]}}.")
+    } else {
+      dat <- fetch_wwu_classes(term_list[[i]])
+      data.table::fwrite(x = dat, file = files[[i]])
+    }
     cli::cli_progress_update()
   }
+  invisible(files)
 }
