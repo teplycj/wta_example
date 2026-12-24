@@ -1,6 +1,7 @@
 # source functions --------------------------------------------------------
 
 source("data_prep/get_wwu_classes.R")
+source("data_prep/get_student_homes.R")
 
 # get class schedules -----------------------------------------------------
 
@@ -18,3 +19,7 @@ download_wwu_list(
   term_list = wwu_class_list,
   output_dir = output_dir
 )
+
+# get student home areas --------------------------------------------------
+
+download_student_homes(output_dir = "input_data/census", year = 2024)
