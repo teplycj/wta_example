@@ -2,6 +2,10 @@
 # Run data_prep/prep_data.R first.
 
 source("analysis/student_allocation.R")
+source("analysis/plot_student_allocation.R")
+
+# Distance effect per km. "medium" is the main estimate.
+decay <- c(weak = 0.1, medium = 0.2, strong = 0.4)
 
 # read inputs -------------------------------------------------------------
 
@@ -13,7 +17,8 @@ read_homes <- function(area) {
     sf::st_read(quiet = TRUE)
 }
 block_groups <- read_homes("block_group")
-tracts <- read_homes("tract") |> sf::st_drop_geometry()
+tract_shapes <- read_homes("tract")
+tracts <- sf::st_drop_geometry(tract_shapes)
 centers <- data.table::fread(
   "input_data/census/block_group_centers_2020.csv",
   colClasses = c(geoid = "character"),
@@ -26,7 +31,12 @@ colleges <- data.table::fread(
 
 # estimate WWU students ---------------------------------------------------
 
-wwu_block_groups <- estimate_wwu_students(block_groups, centers, colleges)
+wwu_block_groups <- estimate_wwu_students(
+  block_groups,
+  centers,
+  colleges,
+  decay
+)
 wwu_tracts <- wwu_block_groups |>
   sf::st_drop_geometry() |>
   sum_to_tracts(tracts)
@@ -46,3 +56,30 @@ sf::st_write(
 wwu_tracts[order(-wwu_tracts$wwu_students), ] |>
   dplyr::mutate(dplyr::across(dplyr::where(is.numeric), \(x) round(x, 1))) |>
   data.table::fwrite("output/tables/wwu_students_tract.csv")
+
+# plot raw counts and estimates for each college --------------------------
+
+methods <- compare_methods(wwu_block_groups, centers, colleges, decay)
+
+dir.create("output/figures", recursive = TRUE, showWarnings = FALSE)
+ggplot2::ggsave(
+  "output/figures/college_students_distance.png",
+  plot_distance_curves(methods, colleges),
+  width = 10,
+  height = 8,
+  dpi = 200,
+  bg = "white"
+)
+ggplot2::ggsave(
+  "output/figures/college_students_map.png",
+  map_methods(
+    methods,
+    colleges,
+    tract_shapes,
+    "input_data/basemap/whatcom_2024.gpkg"
+  ),
+  width = 11,
+  height = 9.7,
+  dpi = 200,
+  bg = "white"
+)

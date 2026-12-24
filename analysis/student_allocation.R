@@ -68,6 +68,26 @@ allocate_students <- function(areas, distance_km, headcount, decay) {
   list(housing = housing, total = housing + others)
 }
 
+#' Measure the distance from each area to each college
+#'
+#' @inheritParams estimate_wwu_students
+#' @return Matrix of straight-line distances in km, with one row per area and
+#'   one named column per college.
+measure_college_distance <- function(homes, centers, colleges) {
+  rows <- match(homes$geoid, centers$geoid)
+  stopifnot(!anyNA(rows))
+  to_points <- function(x) {
+    sf::st_as_sf(x, coords = c("longitude", "latitude"), crs = 4326)
+  }
+  distance_m <- sf::st_distance(
+    to_points(centers[rows, ]),
+    to_points(colleges)
+  ) |>
+    as.numeric() |>
+    matrix(nrow = nrow(homes), dimnames = list(NULL, colleges$college))
+  distance_m / 1000
+}
+
 #' Estimate WWU students by area for several distance effects
 #'
 #' @param homes `sf` object of block groups from `get_student_homes()`.
@@ -88,17 +108,7 @@ estimate_wwu_students <- function(
   stopifnot(!anyNA(rows), "medium" %in% names(decay))
   homes$student_housing_2020 <- centers$student_housing_2020[rows]
 
-  to_points <- function(x) {
-    sf::st_as_sf(x, coords = c("longitude", "latitude"), crs = 4326)
-  }
-  distance_km <- sf::st_distance(
-    to_points(centers[rows, ]),
-    to_points(colleges)
-  ) |>
-    as.numeric() |>
-    matrix(nrow = nrow(homes), dimnames = list(NULL, colleges$college))
-  distance_km <- distance_km / 1000
-
+  distance_km <- measure_college_distance(homes, centers, colleges)
   results <- purrr::map(decay, \(x) {
     allocate_students(
       areas = homes,
@@ -120,6 +130,36 @@ estimate_wwu_students <- function(
   others <- wwu[, colnames(wwu) != "medium", drop = FALSE]
   colnames(others) <- paste0("wwu_students_", colnames(others))
   dplyr::bind_cols(homes, as.data.frame(others))
+}
+
+#' Compare raw counts with the model for every college
+#'
+#' The Census does not say which college a student attends. The `raw` method
+#' therefore splits the count in each area by college size, with no distance
+#' effect and no student housing step.
+#'
+#' @param homes Result of `estimate_wwu_students()`.
+#' @param centers,colleges,decay See `estimate_wwu_students()`.
+#' @return A data frame with one row per area, college and method: `geoid`,
+#'   `college`, `method`, `km` (distance to that college) and `students`.
+compare_methods <- function(homes, centers, colleges, decay) {
+  distance_km <- measure_college_distance(homes, centers, colleges)
+  headcount <- colleges$mean_headcount
+  modelled <- purrr::map(decay, \(x) {
+    allocate_students(homes, distance_km, headcount, decay = x)$total
+  })
+  raw <- outer(homes$students, headcount / sum(headcount))
+
+  purrr::imap(c(list(raw = raw), modelled), \(x, method) {
+    data.frame(
+      geoid = rep(homes$geoid, times = ncol(distance_km)),
+      college = rep(colleges$college, each = nrow(homes)),
+      method = method,
+      km = as.vector(distance_km),
+      students = as.vector(x)
+    )
+  }) |>
+    purrr::list_rbind()
 }
 
 #' Add up block group estimates to tracts
