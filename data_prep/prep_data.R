@@ -8,6 +8,7 @@ wwu_class_list <- list(
   fall_2026 = "202640",
   spring_2026 = "202620",
   fall_2025 = "202540",
+  winter_2026 = "202610",
   winter_2027 = "202710"
 )
 
