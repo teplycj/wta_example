@@ -12,7 +12,7 @@ add_plot_labels <- function(x, colleges) {
     northwest_indian = "Northwest Indian\nCollege"
   )
   method_names <- c(
-    raw = "Raw count, split\nby college size",
+    raw = "Raw ACS count, split\nby college size",
     weak = "Weak\ndistance effect",
     medium = "Medium\n(main estimate)",
     strong = "Strong\ndistance effect"
@@ -118,6 +118,8 @@ plot_distance_curves <- function(methods, colleges) {
       caption = paste0(
         "The Census does not count students by college. The raw line gives ",
         "every college the same mix of home areas.\n",
+        "The three distance effects use student counts corrected with ",
+        "rental data. ",
         "Sources: ACS 2020-2024, 2020 Census, IPEDS. ",
         "Model estimates, not counts."
       )
@@ -139,19 +141,14 @@ plot_distance_curves <- function(methods, colleges) {
 #'
 #' @param methods Data frame from `compare_methods()`, for block groups.
 #' @param colleges Data frame from `download_colleges()`.
-#' @param tracts `sf` object of tracts from `get_student_homes()`.
+#' @param areas `sf` object of block groups, with `geoid`.
 #' @param basemap_file GeoPackage from `download_basemap()`.
 #' @return A ggplot with one row per college and one column per method.
-map_methods <- function(methods, colleges, tracts, basemap_file) {
-  breaks <- c(0, 1, 2, 4, 8, Inf)
-  labels <- c("Under 1%", "1 to 2%", "2 to 4%", "4 to 8%", "8% or more")
+map_methods <- function(methods, colleges, areas, basemap_file) {
+  breaks <- c(0, 0.5, 1, 2, 4, Inf)
+  labels <- c("Under 0.5%", "0.5 to 1%", "1 to 2%", "2 to 4%", "4% or more")
 
-  methods$tract <- substr(methods$geoid, 1, 11)
-  shares <- stats::aggregate(
-    students ~ tract + college + method,
-    data = methods,
-    FUN = sum
-  )
+  shares <- methods
   college_total <- stats::ave(
     shares$students,
     shares$college,
@@ -164,9 +161,9 @@ map_methods <- function(methods, colleges, tracts, basemap_file) {
     labels = labels,
     right = FALSE
   )
-  rows <- match(shares$tract, tracts$geoid)
+  rows <- match(shares$geoid, areas$geoid)
   stopifnot(!anyNA(rows))
-  shares <- sf::st_sf(shares, geometry = sf::st_geometry(tracts)[rows]) |>
+  shares <- sf::st_sf(shares, geometry = sf::st_geometry(areas)[rows]) |>
     sf::st_transform(32610) |>
     add_plot_labels(colleges)
 
@@ -216,13 +213,15 @@ map_methods <- function(methods, colleges, tracts, basemap_file) {
     ggplot2::labs(
       title = "Where do each college's students live?",
       subtitle = paste(
-        "Share of each college's students in each Census tract.",
+        "Share of each college's students in each Census block group.",
         "The orange dot is the college. Water is gray."
       ),
       fill = NULL,
       caption = paste0(
         "The Census does not count students by college, so the raw column is ",
-        "the same for all four. Shares include tracts outside the map.\n",
+        "the same for all four. Shares include areas outside the map.\n",
+        "The three distance effects use student counts corrected with ",
+        "rental data. ",
         "Sources: ACS 2020-2024, 2020 Census, IPEDS. ",
         "Model estimates, not counts."
       )
@@ -240,5 +239,104 @@ map_methods <- function(methods, colleges, tracts, basemap_file) {
         hjust = 0,
         margin = ggplot2::margin(r = 8)
       )
+    )
+}
+
+#' Map WWU students before and after the housing correction
+#'
+#' @param areas `sf` object from `estimate_wwu_students()`.
+#' @param colleges Data frame from `download_colleges()`.
+#' @param basemap_file GeoPackage from `download_basemap()`.
+#' @return A patchwork object: before, after, and the change.
+map_correction <- function(areas, colleges, basemap_file) {
+  areas <- sf::st_transform(areas, 32610)
+  count_labels <- c("Under 50", "50 to 99", "100 to 199", "200 to 399", "400+")
+  to_class <- function(x) {
+    cut(x, c(-Inf, 50, 100, 200, 400, Inf), count_labels, right = FALSE)
+  }
+  change_labels <- c(
+    "100+ fewer",
+    "25 to 99 fewer",
+    "Less than 25",
+    "25 to 99 more",
+    "100+ more"
+  )
+  areas$before <- to_class(areas$wwu_uncorrected)
+  areas$after <- to_class(areas$wwu_students)
+  areas$change <- cut(
+    areas$wwu_students - areas$wwu_uncorrected,
+    c(-Inf, -100, -25, 25, 100, Inf),
+    change_labels
+  )
+  water <- sf::st_read(basemap_file, layer = "water", quiet = TRUE) |>
+    sf::st_transform(32610)
+  campus <- colleges[colleges$college == "wwu", ] |>
+    sf::st_as_sf(coords = c("longitude", "latitude"), crs = 4326) |>
+    sf::st_transform(32610)
+  box <- data.frame(lon = c(-122.53, -122.36), lat = c(48.69, 48.81)) |>
+    sf::st_as_sf(coords = c("lon", "lat"), crs = 4326) |>
+    sf::st_transform(32610) |>
+    sf::st_bbox()
+
+  draw_panel <- function(column, colors, subtitle) {
+    ggplot2::ggplot() +
+      ggplot2::geom_sf(
+        data = areas,
+        ggplot2::aes(fill = !!rlang::sym(column)),
+        color = "white",
+        linewidth = 0.2,
+        show.legend = TRUE
+      ) +
+      ggplot2::geom_sf(data = water, fill = "#d4d4d4", color = NA) +
+      ggplot2::geom_sf(
+        data = campus,
+        shape = 21,
+        size = 2.6,
+        stroke = 0.8,
+        fill = "#f47230",
+        color = "white"
+      ) +
+      ggplot2::scale_fill_manual(values = colors, drop = FALSE) +
+      ggplot2::coord_sf(
+        xlim = box[c("xmin", "xmax")],
+        ylim = box[c("ymin", "ymax")],
+        expand = FALSE,
+        datum = NA
+      ) +
+      ggplot2::labs(subtitle = subtitle, fill = NULL) +
+      ggplot2::theme_void(base_size = 11) +
+      ggplot2::theme(
+        legend.position = "bottom",
+        plot.margin = ggplot2::margin(0, 5, 0, 5),
+        legend.text = ggplot2::element_text(color = "#666666"),
+        legend.key.size = ggplot2::unit(12, "pt"),
+        plot.subtitle = ggplot2::element_text(
+          color = "#191919",
+          margin = ggplot2::margin(b = 4)
+        )
+      ) +
+      ggplot2::guides(fill = ggplot2::guide_legend(nrow = 2, byrow = TRUE))
+  }
+  blues <- c("#e9f2fc", "#b6d5f8", "#6aabf1", "#2370cd", "#0e3d7e")
+  red_blue <- c("#b32a2b", "#f0a3a0", "#efefef", "#84b9f3", "#1b64be")
+
+  patchwork::wrap_plots(
+    draw_panel("before", blues, "Before: ACS student counts"),
+    draw_panel("after", blues, "After: corrected with rental data"),
+    draw_panel("change", red_blue, "Change in estimated WWU students"),
+    nrow = 1
+  ) +
+    patchwork::plot_annotation(
+      title = "Rental data changes where WWU students are estimated to live",
+      subtitle = paste(
+        "Estimated WWU students in each block group, medium distance effect.",
+        "The orange dot is WWU. Water is gray."
+      ),
+      caption = paste0(
+        "The correction uses renter households with a householder under 25. ",
+        "Sources: ACS 2020-2024, 2020 Census, IPEDS. ",
+        "Model estimates, not counts."
+      ),
+      theme = theme_allocation()
     )
 }

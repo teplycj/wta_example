@@ -3,6 +3,7 @@
 source("data_prep/get_wwu_classes.R")
 source("data_prep/get_student_homes.R")
 source("data_prep/get_block_group_centers.R")
+source("data_prep/get_young_renters.R")
 source("data_prep/get_colleges.R")
 source("data_prep/load_gtfs.R")
 source("data_prep/get_basemap.R")
@@ -33,6 +34,10 @@ download_student_homes(
 
 download_block_group_centers(
   output_file = "input_data/census/block_group_centers_2020.csv"
+)
+
+download_young_renters(
+  output_file = "input_data/census/young_renters_2020.csv"
 )
 
 # get college headcounts --------------------------------------------------

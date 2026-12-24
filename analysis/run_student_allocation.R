@@ -17,10 +17,14 @@ read_homes <- function(area) {
     sf::st_read(quiet = TRUE)
 }
 block_groups <- read_homes("block_group")
-tract_shapes <- read_homes("tract")
-tracts <- sf::st_drop_geometry(tract_shapes)
+tracts <- read_homes("tract") |> sf::st_drop_geometry()
 centers <- data.table::fread(
   "input_data/census/block_group_centers_2020.csv",
+  colClasses = c(geoid = "character"),
+  data.table = FALSE
+)
+renters <- data.table::fread(
+  "input_data/census/young_renters_2020.csv",
   colClasses = c(geoid = "character"),
   data.table = FALSE
 )
@@ -34,6 +38,7 @@ colleges <- data.table::fread(
 wwu_block_groups <- estimate_wwu_students(
   block_groups,
   centers,
+  renters,
   colleges,
   decay
 )
@@ -75,11 +80,23 @@ ggplot2::ggsave(
   map_methods(
     methods,
     colleges,
-    tract_shapes,
+    wwu_block_groups,
     "input_data/basemap/whatcom_2024.gpkg"
   ),
   width = 11,
   height = 9.7,
+  dpi = 200,
+  bg = "white"
+)
+ggplot2::ggsave(
+  "output/figures/wwu_rental_correction_map.png",
+  map_correction(
+    wwu_block_groups,
+    colleges,
+    "input_data/basemap/whatcom_2024.gpkg"
+  ),
+  width = 11,
+  height = 5.6,
   dpi = 200,
   bg = "white"
 )
