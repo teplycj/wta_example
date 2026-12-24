@@ -4,3 +4,5 @@
 *.html
 ignore
 input_data
+*.sqlite
+*.gpkg

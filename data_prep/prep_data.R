@@ -2,6 +2,8 @@
 
 source("data_prep/get_wwu_classes.R")
 source("data_prep/get_student_homes.R")
+source("data_prep/load_gtfs.R")
+source("data_prep/get_basemap.R")
 
 # get class schedules -----------------------------------------------------
 
@@ -26,3 +28,35 @@ download_student_homes(
   output_dir = "input_data/census",
   year = 2024L # most recent census data
 )
+
+# load bus schedules ------------------------------------------------------
+
+# One ordinary Wednesday per feed. Summer is loaded only to show when a stop
+# gained or lost service; WWU is not in regular session.
+gtfs_periods <- data.frame(
+  period = c("fall_2025", "spring_2026", "summer_2026", "fall_2026"),
+  feed_file = c(
+    "wta_20250921_20260131.zip",
+    "wta_20260201_20260613.zip",
+    "wta_20260614_20260919.zip",
+    "wta_20260920_20270206.zip"
+  ),
+  service_date = as.Date(c(
+    "2025-10-15",
+    "2026-04-15",
+    "2026-07-15",
+    "2026-10-14"
+  )),
+  in_session = c(TRUE, TRUE, FALSE, TRUE)
+)
+
+load_gtfs_feeds(
+  periods = gtfs_periods,
+  gtfs_dir = "input_data/wta_schedule",
+  events_dir = "input_data/wwu_events",
+  db_file = "output/wta_gtfs.sqlite"
+)
+
+# get map background ------------------------------------------------------
+
+download_basemap(output_file = "input_data/basemap/whatcom_2024.gpkg")
