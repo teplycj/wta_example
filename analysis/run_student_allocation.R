@@ -4,8 +4,36 @@
 source("analysis/student_allocation.R")
 source("analysis/plot_student_allocation.R")
 
-# Distance effect per km. "medium" is the main estimate.
-decay <- c(weak = 0.1, medium = 0.2, strong = 0.4)
+# National odds of living with parents, for community college students compared
+# with students at public four-year colleges. Percentages are from NPSAS:16, in
+# https://files.eric.ed.gov/fulltext/ED606186.pdf. Students living on campus are
+# left out.
+parent_odds <- (39.4 / 59.1) / (18.8 / 52.3)
+
+# "medium" is the main estimate. The others test one assumption each. There is
+# no local data to choose between them. "parents_4x" puts about half of the
+# young students who live with parents at the two-year colleges. "medium" puts
+# 30% there.
+scenarios <- data.frame(
+  scenario = c(
+    "weak",
+    "medium",
+    "strong",
+    "power",
+    "parents_equal",
+    "parents_4x"
+  ),
+  decay = c(0.1, 0.2, 0.4, 1, 0.2, 0.2),
+  form = c(
+    "exponential",
+    "exponential",
+    "exponential",
+    "power",
+    "exponential",
+    "exponential"
+  ),
+  parent_odds = c(rep(parent_odds, 4), 1, 4 * parent_odds)
+)
 
 # read inputs -------------------------------------------------------------
 
@@ -23,25 +51,36 @@ centers <- data.table::fread(
   colClasses = c(geoid = "character"),
   data.table = FALSE
 )
-renters <- data.table::fread(
-  "input_data/census/young_renters_2020.csv",
+households <- data.table::fread(
+  "input_data/census/households_2020.csv",
   colClasses = c(geoid = "character"),
+  data.table = FALSE
+)
+rates <- data.table::fread(
+  "input_data/census/student_rates_2024.csv",
   data.table = FALSE
 )
 colleges <- data.table::fread(
   "input_data/colleges/college_headcount.csv",
   data.table = FALSE
 )
+ages <- data.table::fread(
+  "input_data/colleges/college_ages.csv",
+  data.table = FALSE
+)
 
 # estimate WWU students ---------------------------------------------------
 
-wwu_block_groups <- estimate_wwu_students(
+estimates <- estimate_wwu_students(
   block_groups,
   centers,
-  renters,
+  households,
+  rates,
   colleges,
-  decay
+  ages,
+  scenarios
 )
+wwu_block_groups <- estimates$areas
 wwu_tracts <- wwu_block_groups |>
   sf::st_drop_geometry() |>
   sum_to_tracts(tracts)
@@ -64,7 +103,8 @@ wwu_tracts[order(-wwu_tracts$wwu_students), ] |>
 
 # plot raw counts and estimates for each college --------------------------
 
-methods <- compare_methods(wwu_block_groups, centers, colleges, decay)
+methods <- estimates$by_college
+methods <- methods[methods$method %in% c("raw", "weak", "medium", "strong"), ]
 
 dir.create("output/figures", recursive = TRUE, showWarnings = FALSE)
 ggplot2::ggsave(

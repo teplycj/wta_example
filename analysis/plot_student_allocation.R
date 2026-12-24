@@ -62,7 +62,7 @@ theme_allocation <- function() {
 
 #' Plot the share of each college's students within a distance
 #'
-#' @param methods Data frame from `compare_methods()`.
+#' @param methods `by_college` from `estimate_wwu_students()`.
 #' @param colleges Data frame from `download_colleges()`.
 #' @return A ggplot with one panel per college and one line per method.
 plot_distance_curves <- function(methods, colleges) {
@@ -118,8 +118,8 @@ plot_distance_curves <- function(methods, colleges) {
       caption = paste0(
         "The Census does not count students by college. The raw line gives ",
         "every college the same mix of home areas.\n",
-        "The three distance effects use student counts corrected with ",
-        "rental data. ",
+        "The three distance effects also use housing, age and living with ",
+        "parents. ",
         "Sources: ACS 2020-2024, 2020 Census, IPEDS. ",
         "Model estimates, not counts."
       )
@@ -139,7 +139,7 @@ plot_distance_curves <- function(methods, colleges) {
 
 #' Map where each college's students live, by method
 #'
-#' @param methods Data frame from `compare_methods()`, for block groups.
+#' @param methods `by_college` from `estimate_wwu_students()`, for block groups.
 #' @param colleges Data frame from `download_colleges()`.
 #' @param areas `sf` object of block groups, with `geoid`.
 #' @param basemap_file GeoPackage from `download_basemap()`.
@@ -220,8 +220,8 @@ map_methods <- function(methods, colleges, areas, basemap_file) {
       caption = paste0(
         "The Census does not count students by college, so the raw column is ",
         "the same for all four. Shares include areas outside the map.\n",
-        "The three distance effects use student counts corrected with ",
-        "rental data. ",
+        "The three distance effects also use housing, age and living with ",
+        "parents. ",
         "Sources: ACS 2020-2024, 2020 Census, IPEDS. ",
         "Model estimates, not counts."
       )
@@ -242,9 +242,9 @@ map_methods <- function(methods, colleges, areas, basemap_file) {
     )
 }
 
-#' Map WWU students before and after the housing correction
+#' Map WWU students before and after the housing and age corrections
 #'
-#' @param areas `sf` object from `estimate_wwu_students()`.
+#' @param areas `areas` from `estimate_wwu_students()`.
 #' @param colleges Data frame from `download_colleges()`.
 #' @param basemap_file GeoPackage from `download_basemap()`.
 #' @return A patchwork object: before, after, and the change.
@@ -322,18 +322,19 @@ map_correction <- function(areas, colleges, basemap_file) {
 
   patchwork::wrap_plots(
     draw_panel("before", blues, "Before: ACS student counts"),
-    draw_panel("after", blues, "After: corrected with rental data"),
+    draw_panel("after", blues, "After: housing and age data added"),
     draw_panel("change", red_blue, "Change in estimated WWU students"),
     nrow = 1
   ) +
     patchwork::plot_annotation(
-      title = "Rental data changes where WWU students are estimated to live",
+      title = "Housing and age data change where WWU students may live",
       subtitle = paste(
         "Estimated WWU students in each block group, medium distance effect.",
         "The orange dot is WWU. Water is gray."
       ),
       caption = paste0(
-        "The correction uses renter households with a householder under 25. ",
+        "Uses household tenure and age, student ages at each college, and ",
+        "living with parents.\n",
         "Sources: ACS 2020-2024, 2020 Census, IPEDS. ",
         "Model estimates, not counts."
       ),

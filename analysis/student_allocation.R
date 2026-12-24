@@ -79,8 +79,8 @@ allocate_students <- function(
 #' Correct noisy student counts with housing data
 #'
 #' ACS counts for small areas have large margins of error. This function
-#' predicts students from young renter households, student housing and other
-#' households, then averages the prediction with the ACS count (a Fay-Herriot
+#' scales a prediction from housing data to the ACS counts, then averages
+#' the two (a Fay-Herriot
 #' small area model). Smaller areas have larger relative errors, so their ACS
 #' counts get less weight.
 #'
@@ -152,7 +152,7 @@ correct_students <- function(
 
 #' Measure the distance from each area to each college
 #'
-#' @inheritParams estimate_wwu_students
+#' @param homes,centers,colleges See `estimate_wwu_students()`.
 #' @return Matrix of straight-line distances in km, with one row per area and
 #'   one named column per college.
 measure_college_distance <- function(homes, centers, colleges) {
@@ -170,62 +170,214 @@ measure_college_distance <- function(homes, centers, colleges) {
   distance_m / 1000
 }
 
-#' Estimate WWU students by area for several distance effects
+#' Estimate students in each area by age and home type
 #'
-#' @param homes `sf` object of block groups from `get_student_homes()`.
-#' @param centers Data frame from `download_block_group_centers()`.
-#' @param renters Data frame from `download_young_renters()`.
-#' @param colleges Data frame from `download_colleges()`.
-#' @param decay Named vector of distance effects. Must include `medium`, which
-#'   is the main estimate.
-#' @return `homes` with student housing, corrected student counts, distance to
-#'   WWU, and estimated WWU students. `wwu_uncorrected` is the main estimate
-#'   from the ACS counts without the housing correction. `wwu_low` and
-#'   `wwu_high` are the range across `decay`; they do not include survey error.
-estimate_wwu_students <- function(
+#' Applies the county rate of students per household to the households in each
+#' area, blends the result with the ACS count, and scales students under 25 to
+#' the number that the colleges report. The ACS missed many young students in
+#' 2020, when campuses closed.
+#'
+#' @param homes Data frame with `geoid`, `students` and `students_moe`.
+#' @param households Data frame from `download_households()`.
+#' @param student_housing People in student housing in each area.
+#' @param rates Data frame from `download_student_rates()`.
+#' @param under_25 Students under 25 at all colleges together.
+#' @return A matrix with one row per area and five columns: `housing`,
+#'   `other_under_25`, `parents_under_25`, `other_25_up`, `parents_25_up`.
+estimate_student_groups <- function(
   homes,
-  centers,
-  renters,
-  colleges,
-  decay = c(weak = 0.1, medium = 0.2, strong = 0.4)
+  households,
+  student_housing,
+  rates,
+  under_25
 ) {
-  rows <- match(homes$geoid, centers$geoid)
-  stopifnot(!anyNA(rows), "medium" %in% names(decay))
-  homes$student_housing_2020 <- centers$student_housing_2020[rows]
+  groups <- c(
+    "other_under_25",
+    "parents_under_25",
+    "other_25_up",
+    "parents_25_up"
+  )
+  in_homes <- rates[rates$type != "student_housing", ]
+  in_housing <- rates[rates$type == "student_housing", groups]
+  rows <- match(homes$geoid, households$geoid)
+  stopifnot(!anyNA(rows), all(in_homes$type %in% names(households)))
 
-  renter_rows <- match(homes$geoid, renters$geoid)
-  stopifnot(!anyNA(renter_rows))
-  homes$young_renters <- renters$young_renters[renter_rows]
+  per_household <- as.matrix(in_homes[groups] / in_homes$households)
+  predicted <- cbind(
+    housing = student_housing * sum(in_housing) / sum(student_housing),
+    as.matrix(households[rows, in_homes$type]) %*% per_household
+  )
   corrected <- correct_students(
     students = homes$students,
     moe = homes$students_moe,
-    predictors = cbind(
-      young_renters = homes$young_renters,
-      student_housing = homes$student_housing_2020,
-      other_households = renters$other_households[renter_rows]
-    )
+    predictors = cbind(predicted = rowSums(predicted))
   )
-  homes$students_corrected <- corrected$students
-  homes$acs_weight <- corrected$acs_weight
+  estimate <- predicted / rowSums(predicted) * corrected$students
 
-  distance_km <- measure_college_distance(homes, centers, colleges)
-  allocate <- function(students, decay) {
-    allocate_students(
-      students = students,
-      student_housing = homes$student_housing_2020,
-      distance_km = distance_km,
-      headcount = colleges$mean_headcount,
-      decay = decay
+  # Nearly all students in student housing are under 25.
+  young <- c("housing", "other_under_25", "parents_under_25")
+  estimate[, young] <- estimate[, young] * under_25 / sum(estimate[, young])
+  rownames(estimate) <- homes$geoid
+  estimate
+}
+
+#' Weight a college by its distance from home
+#'
+#' With the exponential form, each extra km has the same effect at any distance.
+#' With the power form, each extra km matters less when the trip is long.
+#'
+#' @param distance_km Distances in km.
+#' @param decay Effect per km (exponential) or exponent (power).
+#' @param form `"exponential"` or `"power"`.
+#' @return Weights with the same shape as `distance_km`.
+weight_distance <- function(
+  distance_km,
+  decay,
+  form = c("exponential", "power")
+) {
+  switch(
+    match.arg(form),
+    exponential = exp(-decay * distance_km),
+    # The power form has no limit near zero, so use at least 0.5 km.
+    power = pmax(distance_km, 0.5)^-decay
+  )
+}
+
+#' Assign students to colleges by age and home type
+#'
+#' Students in student housing go to the nearest college. The other students of
+#' each college are split between homes with and without parents, and then
+#' spread over the areas with a doubly constrained gravity model.
+#'
+#' @param groups Matrix from `estimate_student_groups()`.
+#' @param distance_km Matrix from `measure_college_distance()`.
+#' @param ages Data frame from `download_college_ages()`, in the column order of
+#'   `distance_km`.
+#' @param decay,form See `weight_distance()`.
+#' @param parent_odds How many times higher the odds of living with parents are
+#'   for two-year college students than for WWU students.
+#' @return A list of two matrices, `housing` and `total`, with estimated
+#'   students by area and college. Students aged 25 or older who do not fit in a
+#'   local college are left out: they probably study online or elsewhere.
+assign_colleges <- function(
+  groups,
+  distance_km,
+  ages,
+  decay,
+  form = "exponential",
+  parent_odds = 1
+) {
+  stopifnot(
+    identical(ages$college, colnames(distance_km)),
+    nrow(groups) == nrow(distance_km)
+  )
+  local <- weight_distance(distance_km, decay, form)
+  odds <- ifelse(ages$college == "wwu", 1, parent_odds)
+
+  housing <- distance_km * 0
+  nearest <- max.col(-distance_km, ties.method = "first")
+  housing[cbind(seq_along(nearest), nearest)] <- groups[, "housing"]
+
+  spread <- function(home_types, college_totals, weights, odds) {
+    students <- groups[, home_types]
+    # First split each college between the two home types, then map each type.
+    by_type <- balance_table(
+      weights = rbind(rep(1, length(odds)), odds),
+      row_totals = colSums(students),
+      column_totals = college_totals
     )
+    balance_table(weights, students[, 1], by_type[1, ]) +
+      balance_table(weights, students[, 2], by_type[2, ])
   }
-  results <- purrr::map(decay, \(x) allocate(homes$students_corrected, x))
-  uncorrected <- allocate(homes$students, decay[["medium"]])
+
+  young <- spread(
+    c("other_under_25", "parents_under_25"),
+    college_totals = ages$under_25 - colSums(housing),
+    weights = local,
+    odds = odds
+  )
+  # A fifth "college" takes the older students who study online or elsewhere.
+  # Its average weight means that it takes a similar share of every area.
+  older_types <- c("other_25_up", "parents_25_up")
+  elsewhere <- sum(groups[, older_types]) - sum(ages$age_25_up)
+  older <- spread(
+    older_types,
+    college_totals = c(ages$age_25_up, elsewhere),
+    weights = cbind(local, elsewhere = rowMeans(local)),
+    odds = c(odds, 1)
+  )
+  list(
+    housing = housing,
+    total = housing + young + older[, colnames(distance_km)]
+  )
+}
+
+#' Estimate WWU students by area under several sets of assumptions
+#'
+#' @param homes `sf` object of block groups from `get_student_homes()`.
+#' @param centers Data frame from `download_block_group_centers()`.
+#' @param households Data frame from `download_households()`.
+#' @param rates Data frame from `download_student_rates()`.
+#' @param colleges Data frame from `download_colleges()`.
+#' @param ages Data frame from `download_college_ages()`.
+#' @param scenarios Data frame with `scenario`, `decay`, `form` and
+#'   `parent_odds`. Must include `medium`, which is the main estimate.
+#' @return A list. `areas` is `homes` with student groups, distance to WWU, and
+#'   estimated WWU students. In it, `wwu_low` and `wwu_high` are the range
+#'   across `scenarios`; they do not include survey error. `wwu_uncorrected`
+#'   uses only the ACS counts and college sizes, scaled to the same WWU total.
+#'   `by_college` has one row per area, college and scenario. Its extra `raw`
+#'   scenario splits the ACS count by college size.
+estimate_wwu_students <- function(
+  homes,
+  centers,
+  households,
+  rates,
+  colleges,
+  ages,
+  scenarios
+) {
+  rows <- match(homes$geoid, centers$geoid)
+  stopifnot(
+    !anyNA(rows),
+    "medium" %in% scenarios$scenario,
+    identical(ages$college, colleges$college)
+  )
+  student_housing <- centers$student_housing_2020[rows]
+  distance_km <- measure_college_distance(homes, centers, colleges)
+  groups <- estimate_student_groups(
+    homes,
+    households,
+    student_housing,
+    rates,
+    under_25 = sum(ages$under_25)
+  )
+  results <- purrr::pmap(
+    scenarios[c("decay", "form", "parent_odds")],
+    \(decay, form, parent_odds) {
+      assign_colleges(groups, distance_km, ages, decay, form, parent_odds)
+    }
+  ) |>
+    stats::setNames(scenarios$scenario)
   wwu <- purrr::map(results, \(x) x$total[, "wwu"]) |> do.call(what = cbind)
 
+  uncorrected <- allocate_students(
+    students = homes$students,
+    student_housing = student_housing,
+    distance_km = distance_km,
+    headcount = colleges$mean_headcount,
+    decay = scenarios$decay[scenarios$scenario == "medium"]
+  )$total[, "wwu"]
+
+  homes$young_renters <- households$rent_15_24[
+    match(homes$geoid, households$geoid)
+  ]
+  homes$student_housing_2020 <- student_housing
+  homes$students_corrected <- rowSums(groups)
   homes$km_to_wwu <- distance_km[, "wwu"]
+  homes$wwu_uncorrected <- uncorrected * sum(wwu[, "medium"]) / sum(uncorrected)
   homes$wwu_housing <- results$medium$housing[, "wwu"]
   homes$wwu_students <- wwu[, "medium"]
-  homes$wwu_uncorrected <- uncorrected$total[, "wwu"]
   homes$wwu_commuters <- homes$wwu_students - homes$wwu_housing
   homes$wwu_low <- apply(wwu, 1, min)
   homes$wwu_high <- apply(wwu, 1, max)
@@ -233,48 +385,30 @@ estimate_wwu_students <- function(
   # The medium result is already in `wwu_students`.
   others <- wwu[, colnames(wwu) != "medium", drop = FALSE]
   colnames(others) <- paste0("wwu_students_", colnames(others))
-  dplyr::bind_cols(homes, as.data.frame(others))
-}
 
-#' Compare raw counts with the model for every college
-#'
-#' The Census does not say which college a student attends. The `raw` method
-#' therefore splits the count in each area by college size, with no distance
-#' effect, no student housing step and no housing correction.
-#'
-#' @param homes Result of `estimate_wwu_students()`.
-#' @param centers,colleges,decay See `estimate_wwu_students()`.
-#' @return A data frame with one row per area, college and method: `geoid`,
-#'   `college`, `method`, `km` (distance to that college) and `students`.
-compare_methods <- function(homes, centers, colleges, decay) {
-  distance_km <- measure_college_distance(homes, centers, colleges)
-  headcount <- colleges$mean_headcount
-  modelled <- purrr::map(decay, \(x) {
-    allocate_students(
-      students = homes$students_corrected,
-      student_housing = homes$student_housing_2020,
-      distance_km = distance_km,
-      headcount = headcount,
-      decay = x
-    )$total
-  })
-  raw <- outer(homes$students, headcount / sum(headcount))
-
-  purrr::imap(c(list(raw = raw), modelled), \(x, method) {
-    data.frame(
-      geoid = rep(homes$geoid, times = ncol(distance_km)),
-      college = rep(colleges$college, each = nrow(homes)),
-      method = method,
-      km = as.vector(distance_km),
-      students = as.vector(x)
-    )
-  }) |>
+  raw <- outer(homes$students, colleges$mean_headcount) /
+    sum(colleges$mean_headcount)
+  by_college <- c(list(raw = raw), purrr::map(results, "total")) |>
+    purrr::imap(\(x, scenario) {
+      data.frame(
+        geoid = rep(homes$geoid, times = ncol(distance_km)),
+        college = rep(colleges$college, each = nrow(homes)),
+        method = scenario,
+        km = as.vector(distance_km),
+        students = as.vector(x)
+      )
+    }) |>
     purrr::list_rbind()
+
+  list(
+    areas = dplyr::bind_cols(homes, as.data.frame(others)),
+    by_college = by_college
+  )
 }
 
 #' Add up block group estimates to tracts
 #'
-#' @param block_groups Data frame from `estimate_wwu_students()`.
+#' @param block_groups `areas` from `estimate_wwu_students()`.
 #' @param tracts Data frame of tracts from `get_student_homes()`, used for the
 #'   tract-level margins of error.
 #' @return A data frame with one row per tract. The range is calculated again
@@ -295,14 +429,14 @@ sum_to_tracts <- function(block_groups, tracts) {
   )
   rows <- match(rownames(sums), tracts$geoid)
   stopifnot(!anyNA(rows), all(sums$students == tracts$students[rows]))
-  by_decay <- sums[grep("^wwu_students", names(sums))]
+  by_scenario <- sums[grep("^wwu_students", names(sums))]
   data.frame(
     geoid = rownames(sums),
     name = tracts$name[rows],
     sums,
     students_moe = tracts$students_moe[rows],
-    wwu_low = do.call(pmin, by_decay),
-    wwu_high = do.call(pmax, by_decay),
+    wwu_low = do.call(pmin, by_scenario),
+    wwu_high = do.call(pmax, by_scenario),
     row.names = NULL
   )
 }
