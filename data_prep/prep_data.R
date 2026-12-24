@@ -2,6 +2,8 @@
 
 source("data_prep/get_wwu_classes.R")
 source("data_prep/get_student_homes.R")
+source("data_prep/get_block_group_centers.R")
+source("data_prep/get_colleges.R")
 source("data_prep/load_gtfs.R")
 source("data_prep/get_basemap.R")
 
@@ -27,6 +29,24 @@ download_wwu_list(
 download_student_homes(
   output_dir = "input_data/census",
   year = 2024L # most recent census data
+)
+
+download_block_group_centers(
+  output_file = "input_data/census/block_group_centers_2020.csv"
+)
+
+# get college headcounts --------------------------------------------------
+
+# All colleges with a campus in Whatcom County. The years match the ACS period.
+download_colleges(
+  unit_ids = c(
+    wwu = 237011,
+    whatcom_cc = 237039,
+    bellingham_tech = 234696,
+    northwest_indian = 380377
+  ),
+  years = 2020:2024,
+  output_file = "input_data/colleges/college_headcount.csv"
 )
 
 # load bus schedules ------------------------------------------------------
