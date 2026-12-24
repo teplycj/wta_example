@@ -129,3 +129,23 @@ parse_wwu_sections <- function(sections) {
   }) |>
     dplyr::bind_rows()
 }
+
+download_wwu_list <- function(term_list, output_dir) {
+  cli::cli_progress_bar(
+    "Downloading class list",
+    total = length(term_list),
+    clear = TRUE
+  )
+  for (n in names(term_list)) {
+    dat <- fetch_wwu_classes(term_list[[n]])
+    file_name <- file.path(
+      output_dir,
+      paste0(n, ".csv")
+    )
+    data.table::fwrite(
+      x = dat,
+      file = file_name
+    )
+    cli::cli_progress_update()
+  }
+}
