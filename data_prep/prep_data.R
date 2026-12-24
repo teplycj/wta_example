@@ -22,4 +22,7 @@ download_wwu_list(
 
 # get student home areas --------------------------------------------------
 
-download_student_homes(output_dir = "input_data/census", year = 2024)
+download_student_homes(
+  output_dir = "input_data/census",
+  year = 2024L # most recent census data
+)
