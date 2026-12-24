@@ -3,6 +3,10 @@
 *.pdf
 *.html
 ignore
-input_data
+# Input data: track only files that prep_data.R cannot recreate exactly
+input_data/*
+!input_data/class_schedule/
+!input_data/wta_schedule/
+!input_data/wwu_events/
 *.sqlite
 *.gpkg
