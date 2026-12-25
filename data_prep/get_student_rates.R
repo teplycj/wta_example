@@ -80,7 +80,7 @@ get_pums_people <- function(areas, year, state) {
       key = Sys.getenv("CENSUS_API_KEY")
     ) |>
     httr2::req_timeout(120) |>
-    httr2::req_retry(max_tries = 3) |>
+    httr2::req_retry(max_tries = 4, retry_on_failure = TRUE) |>
     httr2::req_perform() |>
     httr2::resp_body_json(simplifyVector = TRUE)
   people <- as.data.frame(records[-1, ])

@@ -115,7 +115,7 @@ get_ipeds <- function(path, ...) {
     httr2::req_url_path_append(path) |>
     httr2::req_url_query(...) |>
     httr2::req_timeout(60) |>
-    httr2::req_retry(max_tries = 3) |>
+    httr2::req_retry(max_tries = 4, retry_on_failure = TRUE) |>
     httr2::req_perform() |>
     httr2::resp_body_json(simplifyVector = TRUE) |>
     purrr::pluck("results")
