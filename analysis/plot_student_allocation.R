@@ -104,14 +104,14 @@ plot_distance_curves <- function(methods, colleges) {
       values = c("22", "solid", "solid", "solid")
     ) +
     ggplot2::scale_y_continuous(labels = \(x) paste0(x, "%")) +
-    ggplot2::coord_cartesian(xlim = c(0, 30), ylim = c(0, 100)) +
+    ggplot2::coord_cartesian(xlim = c(0, 40), ylim = c(0, 100)) +
     ggplot2::labs(
       title = "How far from each college do its students live?",
       subtitle = paste(
         "Share of each college's students who live within a distance of it.",
         "Higher lines mean closer homes."
       ),
-      x = "Straight-line distance from the college (km)",
+      x = "Road distance from the college (km)",
       y = NULL,
       color = NULL,
       linetype = NULL,

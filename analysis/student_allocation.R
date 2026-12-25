@@ -150,24 +150,82 @@ correct_students <- function(
   cli::cli_abort("The correction did not settle after {max_steps} steps.")
 }
 
-#' Measure the distance from each area to each college
+#' Measure the road distance from each area to each college
 #'
-#' @param homes,centers,colleges See `estimate_wwu_students()`.
-#' @return Matrix of straight-line distances in km, with one row per area and
-#'   one named column per college.
-measure_college_distance <- function(homes, centers, colleges) {
+#' Finds the shortest route on the Census road network. Homes and colleges join
+#' the network at the nearest road, in a straight line. The network has no
+#' ferries and stops at the Canadian border, so distances from Lummi Island and
+#' Point Roberts are approximate.
+#'
+#' @param homes,centers,colleges,roads See `estimate_wwu_students()`.
+#' @return Matrix of distances in km, with one row per area and one named column
+#'   per college.
+measure_college_distance <- function(homes, centers, colleges, roads) {
   rows <- match(homes$geoid, centers$geoid)
   stopifnot(!anyNA(rows))
-  to_points <- function(x) {
-    sf::st_as_sf(x, coords = c("longitude", "latitude"), crs = 4326)
+  network <- build_road_network(roads)
+
+  join_network <- function(places) {
+    points <- places |>
+      sf::st_as_sf(coords = c("longitude", "latitude"), crs = 4326) |>
+      sf::st_transform(sf::st_crs(network$nodes))
+    node <- sf::st_nearest_feature(points, network$nodes)
+    gap_m <- sf::st_distance(
+      points,
+      network$nodes[node, ],
+      by_element = TRUE
+    )
+    list(name = network$nodes$name[node], gap_m = as.numeric(gap_m))
   }
-  distance_m <- sf::st_distance(
-    to_points(centers[rows, ]),
-    to_points(colleges)
-  ) |>
-    as.numeric() |>
-    matrix(nrow = nrow(homes), dimnames = list(NULL, colleges$college))
-  distance_m / 1000
+  from <- join_network(centers[rows, ])
+  to <- join_network(colleges)
+
+  # Several areas can join at the same node, so look up each node only once.
+  route_m <- igraph::distances(
+    network$graph,
+    v = unique(from$name),
+    to = to$name
+  )[match(from$name, unique(from$name)), ]
+  distance_km <- (route_m + outer(from$gap_m, to$gap_m, `+`)) / 1000
+  dimnames(distance_km) <- list(NULL, colleges$college)
+  distance_km
+}
+
+#' Turn road lines into a network
+#'
+#' Census roads share a point wherever they meet, so each point becomes a node.
+#' Only the largest connected part is kept.
+#'
+#' @param roads `sf` lines from the `roads` layer of `download_basemap()`.
+#' @return A list: `graph`, an igraph object with lengths in meters as weights,
+#'   and `nodes`, an `sf` object of its points.
+build_road_network <- function(roads) {
+  points <- sf::st_geometry(roads) |>
+    sf::st_transform(32610) |>
+    sf::st_cast("MULTILINESTRING") |>
+    sf::st_cast("LINESTRING") |>
+    sf::st_coordinates()
+  # Round to 0.1 m so that shared points match.
+  points[, 1:2] <- round(points[, 1:2], 1)
+  start <- points[-nrow(points), ]
+  end <- points[-1, ]
+  length_m <- sqrt(rowSums((end[, 1:2] - start[, 1:2])^2))
+  keep <- start[, "L1"] == end[, "L1"] & length_m > 0
+
+  node_name <- function(x) paste(x[, 1], x[, 2])
+  graph <- data.frame(
+    from = node_name(start),
+    to = node_name(end),
+    weight = length_m
+  )[keep, ] |>
+    igraph::graph_from_data_frame(directed = FALSE) |>
+    igraph::largest_component()
+
+  name <- igraph::V(graph)$name
+  xy <- points[match(name, node_name(points)), 1:2]
+  nodes <- data.frame(name = name, x = xy[, 1], y = xy[, 2]) |>
+    sf::st_as_sf(coords = c("x", "y"), crs = 32610)
+  list(graph = graph, nodes = nodes)
 }
 
 #' Estimate students in each area by age and home type
@@ -320,14 +378,15 @@ assign_colleges <- function(
 #' @param rates Data frame from `download_student_rates()`.
 #' @param colleges Data frame from `download_colleges()`.
 #' @param ages Data frame from `download_college_ages()`.
+#' @param roads `sf` lines from the `roads` layer of `download_basemap()`.
 #' @param scenarios Data frame with `scenario`, `decay`, `form` and
 #'   `parent_odds`. Must include `medium`, which is the main estimate.
-#' @return A list. `areas` is `homes` with student groups, distance to WWU, and
-#'   estimated WWU students. In it, `wwu_low` and `wwu_high` are the range
-#'   across `scenarios`; they do not include survey error. `wwu_uncorrected`
-#'   uses only the ACS counts and college sizes, scaled to the same WWU total.
-#'   `by_college` has one row per area, college and scenario. Its extra `raw`
-#'   scenario splits the ACS count by college size.
+#' @return A list. `areas` is `homes` with student groups, road distance to
+#'   WWU, and estimated WWU students. In it, `wwu_low` and `wwu_high` are the
+#'   range across `scenarios`; they do not include survey error.
+#'   `wwu_uncorrected` uses only the ACS counts and college sizes, scaled to the
+#'   same WWU total. `by_college` has one row per area, college and scenario.
+#'   Its extra `raw` scenario splits the ACS count by college size.
 estimate_wwu_students <- function(
   homes,
   centers,
@@ -335,6 +394,7 @@ estimate_wwu_students <- function(
   rates,
   colleges,
   ages,
+  roads,
   scenarios
 ) {
   rows <- match(homes$geoid, centers$geoid)
@@ -344,7 +404,7 @@ estimate_wwu_students <- function(
     identical(ages$college, colleges$college)
   )
   student_housing <- centers$student_housing_2020[rows]
-  distance_km <- measure_college_distance(homes, centers, colleges)
+  distance_km <- measure_college_distance(homes, centers, colleges, roads)
   groups <- estimate_student_groups(
     homes,
     households,

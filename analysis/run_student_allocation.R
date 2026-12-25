@@ -14,6 +14,8 @@ parent_odds <- (39.4 / 59.1) / (18.8 / 52.3)
 # no local data to choose between them. "parents_4x" puts about half of the
 # young students who live with parents at the two-year colleges. "medium" puts
 # 30% there.
+# Decay is per km of road for the exponential form. The power form has the same
+# effect as "medium" at about 6 km.
 scenarios <- data.frame(
   scenario = c(
     "weak",
@@ -23,7 +25,7 @@ scenarios <- data.frame(
     "parents_equal",
     "parents_4x"
   ),
-  decay = c(0.1, 0.2, 0.4, 1, 0.2, 0.2),
+  decay = c(0.08, 0.16, 0.32, 1, 0.16, 0.16),
   form = c(
     "exponential",
     "exponential",
@@ -69,6 +71,9 @@ ages <- data.table::fread(
   data.table = FALSE
 )
 
+basemap_file <- "input_data/basemap/whatcom_2024.gpkg"
+roads <- sf::st_read(basemap_file, layer = "roads", quiet = TRUE)
+
 # estimate WWU students ---------------------------------------------------
 
 estimates <- estimate_wwu_students(
@@ -78,6 +83,7 @@ estimates <- estimate_wwu_students(
   rates,
   colleges,
   ages,
+  roads,
   scenarios
 )
 wwu_block_groups <- estimates$areas
@@ -121,7 +127,7 @@ ggplot2::ggsave(
     methods,
     colleges,
     wwu_block_groups,
-    "input_data/basemap/whatcom_2024.gpkg"
+    basemap_file
   ),
   width = 11,
   height = 9.7,
@@ -133,7 +139,7 @@ ggplot2::ggsave(
   map_correction(
     wwu_block_groups,
     colleges,
-    "input_data/basemap/whatcom_2024.gpkg"
+    basemap_file
   ),
   width = 11,
   height = 5.6,
