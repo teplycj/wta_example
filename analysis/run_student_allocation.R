@@ -135,7 +135,7 @@ ggplot2::ggsave(
   bg = "white"
 )
 ggplot2::ggsave(
-  "output/figures/wwu_rental_correction_map.png",
+  "output/figures/wwu_before_after_map.png",
   map_correction(
     wwu_block_groups,
     colleges,

@@ -38,7 +38,29 @@ October 14, 2026. It counts the trips that riders can board at each stop.
 The full results are in
 [`output/tables/stop_change.csv`](output/tables/stop_change.csv).
 
+## Where WWU students live
+
+A bus change matters most where riders live, but I found no public data on where
+WWU students live. The Census counts college students by area and does not name
+their college. This project estimates the WWU share.
+
+![Maps of estimated WWU students by block group: from Census counts only, with housing and age data added, and the change between them](output/figures/wwu_before_after_map.png)
+
+- **About 55% of WWU students live within 3 km of campus by road,** out of
+  14,838 in the estimate. About 3,000 of them live in student housing.
+- **Housing data corrects unreliable counts.** One block group near Lake Whatcom
+  fell from 213 estimated WWU students to 98. Its Census count has a large
+  margin of error, and few young renters live there.
+- **Areas far from campus are the least certain.** The estimate beyond 12 km is
+  2,342 students, but it ranges from 1,915 to 2,638 under other assumptions.
+
+These are model estimates, not counts. The results by Census tract, with
+ranges, are in
+[`output/tables/wwu_students_tract.csv`](output/tables/wwu_students_tract.csv).
+
 ## How it works
+
+### Bus service
 
 1. **Load:** four WTA schedule feeds, in the standard GTFS format, go into one
    SQLite database. Its [schema](sql/schema.sql) rejects duplicate or missing
@@ -54,6 +76,20 @@ The full results are in
 The baseline is spring 2026, not fall 2025, because four stops on Electric Ave
 lost service in February, before the June change.
 
+### Student homes
+
+1. **Correct the counts:** Census counts for small areas have large margins of
+   error. The [model](analysis/student_allocation.R) blends each count with a
+   prediction from the age of householders, and whether they rent or own.
+2. **Split by age:** each college reports its students by age. WWU students are
+   mostly under 25, and many older college students in the county attend other
+   colleges.
+3. **Assign colleges:** a gravity model assigns students to four local colleges.
+   Closer colleges get more students, by road distance. Community college
+   students are more likely to live with their parents.
+4. **Test the assumptions:** the model runs with six sets of assumptions, and
+   the table shows the lowest and highest result for each tract.
+
 ## Run it yourself
 
 You need a recent version of R (4.1 or later) and a free
@@ -63,8 +99,9 @@ You need a recent version of R (4.1 or later) and a free
 
    ```r
    install.packages(c(
-     "cli", "data.table", "DBI", "dplyr", "ggplot2", "httr2", "patchwork",
-     "purrr", "RSQLite", "sf", "tibble", "tidycensus", "tigris"
+     "cli", "data.table", "DBI", "dplyr", "ggplot2", "httr2", "igraph",
+     "patchwork", "purrr", "rlang", "RSQLite", "sf", "tibble", "tidycensus",
+     "tigris"
    ))
    ```
 
@@ -74,22 +111,23 @@ You need a recent version of R (4.1 or later) and a free
    CENSUS_API_KEY=your_key_here
    ```
 
-3. Run both scripts from the top folder of the repository:
+3. Run the scripts from the top folder of the repository:
 
    ```sh
    Rscript data_prep/prep_data.R
    Rscript analysis/run_stop_change.R
+   Rscript analysis/run_student_allocation.R
    ```
 
-The first script downloads the Census files and builds the database. The bus
-and class schedules are already in the repository. Files that already exist are
-kept, so delete one to rebuild it.
+The first script downloads the Census and college files and builds the database.
+The bus and class schedules are already in the repository. Files that already
+exist are kept, so delete one to rebuild it.
 
 | Folder | Contents |
 |---|---|
 | `data_prep/` | Scripts that download and load the data |
 | `sql/` | Database schema and the stop service query |
-| `analysis/` | Comparison and map |
+| `analysis/` | Service comparison, student model, maps and charts |
 | `input_data/` | Bus schedules, class schedules and WWU calendar dates |
 | `output/` | Results |
 
@@ -104,19 +142,22 @@ kept, so delete one to rebuild it.
   September, and this comparison does not separate them from June's.
 - **Trips at a stop are not the same as access.** More trips do not always mean
   a shorter journey, and a stop that lost service may be near one that did not.
+- **Student homes are estimated.** The effect of distance is an assumption,
+  because I found no public data to measure it. The model also assumes that
+  every enrolled student lives in the county.
+- **The model is weak for small groups.** It does not know that Northwest Indian
+  College is a tribal college, so do not use it to describe students on the
+  Lummi Reservation.
 
 ## What comes next
 
 The next question is which student areas gained or lost bus access to WWU at
 class times. The plan is to:
 
-1. Estimate where WWU students live, from Census counts of college students.
-2. Compare walk-and-bus travel times to campus before and after, using
+1. Compare walk-and-bus travel times to campus before and after, using
    departure times that match the class schedule.
+2. Weight the changes by the estimated number of WWU students in each area.
 3. Extend the comparison to jobs and to different population groups.
-
-The class schedules and student counts for this work are already in the
-pipeline, but the results above do not use them yet.
 
 ## Data sources
 
@@ -125,6 +166,10 @@ pipeline, but the results above do not use them yet.
 | Bus schedules, September 2025 to February 2027 | [WTA](https://github.com/whatcomtrans/publicwtadata), through the [Mobility Database](https://mobilitydatabase.org/feeds/gtfs/mdb-284) |
 | Class schedules | [WWU Browse Classes](https://registration.banner.wwu.edu/StudentRegistrationSsb/ssb/term/termSelection?mode=search), without instructor names |
 | College students by home area | US Census Bureau, American Community Survey 2020-2024, table B14007 |
+| Students by household type | US Census Bureau, American Community Survey 2020-2024, Public Use Microdata Sample |
+| Households, student housing and population centers | US Census Bureau, 2020 Census |
+| College headcounts, ages and locations | US Department of Education, IPEDS, through the [Urban Institute Education Data Portal](https://educationdata.urban.org/) |
+| Students who live with parents, by type of college | US Department of Education, NPSAS 2016, from an [AACC brief](https://files.eric.ed.gov/fulltext/ED606186.pdf) |
 | Roads and water | US Census Bureau, TIGER/Line 2024 |
 
 This is an independent project. It is not affiliated with or endorsed by WTA or
