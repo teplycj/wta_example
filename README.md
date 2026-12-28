@@ -122,6 +122,9 @@ The results are in the `campus_access_*.csv` and `bus_capacity_*.csv` files in
 
 ## How it works
 
+This is a short version. The [model document](docs/model.md) has the reasons,
+sources, assumptions, checks and outputs of each step.
+
 ### Bus service
 
 1. **Load:** four WTA schedule feeds, in the standard GTFS format, go into one
@@ -226,6 +229,7 @@ scripts take about a minute each, and need 4 GB of free memory. The first time,
 | `analysis/` | Service comparison, student model, trips to class, maps and charts |
 | `input_data/` | Bus schedules, class schedules, streets and WWU calendar dates |
 | `output/` | Results |
+| `docs/` | Full explanation of the model |
 
 ## Limits
 
