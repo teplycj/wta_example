@@ -3,11 +3,16 @@
 On June 14, 2026, the Whatcom Transportation Authority (WTA) reorganized bus
 service around Western Washington University (WWU) in Bellingham, Washington.
 This project uses WTA's published schedules to compare weekday service at every
-stop before and after the change.
+stop before and after the change, and to estimate the effect on WWU students.
 
-**Main finding: service moved more than it grew.** Total weekday trips rose 2%,
-from 1,215 to 1,241. Stops on northern Samish Way and Lincoln St gained the
-most trips among streets near campus, while 19 stops lost all service.
+- **Service moved more than it grew.** Total weekday trips rose 2%, from 1,215
+  to 1,241. Stops on northern Samish Way and Lincoln St gained the most trips
+  among streets near campus, while 19 stops lost all service.
+- **Trip times to class barely changed.** The average student must leave home 45
+  to 46 minutes before class on both dates.
+- **Some buses may be too full before 10:00 classes.** In a simulation with
+  3,000 student riders a day, full buses pass up 17% of riders after the change
+  and 7% before. This does not include the extra shuttles that WTA planned.
 
 ![Map of the change in weekday bus trips at each WTA stop, spring to fall 2026](output/figures/stop_change_map.png)
 
@@ -58,6 +63,63 @@ These are model estimates, not counts. The results by Census tract, with
 ranges, are in
 [`output/tables/wwu_students_tract.csv`](output/tables/wwu_students_tract.csv).
 
+## Getting to class
+
+### Trip time
+
+For each class start, this compares how long before class students must leave
+home, by walking or by bus.
+
+- **The average fell from 45.8 to 45.3 minutes.** In 14 versions of the test,
+  the change was between 1.0 minute shorter and 0.6 minutes longer.
+- **About 91% of students live where the change is under 2 minutes.** The
+  largest change is a gain of about 8 minutes near Yew St, for about 140
+  students, but it does not hold in every version.
+- **About 6% of students have no usable trip on either date,** because they live
+  too far from a stop or a useful bus.
+
+### Full buses
+
+WTA says that class times at WWU cause
+[spikes in demand that overburden its routes](https://engage.ridewta.com/changes).
+This simulation loads the students onto each scheduled bus, with room for 60
+riders. When a bus is full, the students still at the stop take the next bus or
+walk, whichever is faster.
+
+![Chart of the share of riders passed up by full buses before and after the change, and maps of the stops where it happens](output/figures/bus_capacity.png)
+
+| Student riders per day | Passed up, before | Passed up, after |
+|---|---:|---:|
+| 2,000 | 1% | 13% |
+| 3,000 | 7% | 17% |
+| 3,500 | 9% | 20% |
+
+With 3,000 riders a day:
+
+- **The problem is before 10:00 classes.** Half of those riders are passed up
+  after the change, compared with 17% before.
+- **Most of it is downtown.** About 80% of the riders passed up are at
+  Bellingham Station or on Billy Frank Jr St. Direct buses to campus from the
+  station fell from 8 to 6 per hour. They rose from 2 to 4 on northern Samish
+  Way and from 3 to 5 on Lincoln St.
+- **Few students are late:** 2% after the change and 1% before. Most of the
+  others find another bus or walk in time.
+- **A few extra buses would help.** Six more in the day cut the share passed up
+  from 17% to 5%.
+
+The share passed up is higher after the change in all 12 tests of the
+assumptions. WTA planned
+[extra shuttles](https://engage.ridewta.com/changes) for when route 190 is full.
+If they are not in the published schedule, the real result is better than this.
+
+**The number of riders is a rough estimate.** In December 2025, WWU said that it
+[pays WTA $600,000 a year, at 40 to 50 cents a ride](https://transportation.wwu.edu/wwu-statement-potential-whatcom-transportation-wta-authority-rate-increases).
+That suggests 2,000 to 3,700 student trips to campus on a class day, after
+assumptions about transfers, class days and trips to other places.
+
+The results are in the `campus_access_*.csv` and `bus_capacity_*.csv` files in
+[`output/tables`](output/tables).
+
 ## How it works
 
 ### Bus service
@@ -90,18 +152,48 @@ lost service in February, before the June change.
 4. **Test the assumptions:** the model runs with six sets of assumptions, and
    the table shows the lowest and highest result for each tract.
 
+### Trip times to class
+
+1. **Count class times:** the class schedule gives the enrollment of each
+   in-person class by start time.
+2. **Find trips:** [`r5r`](https://cran.r-project.org/package=r5r) finds the
+   fastest trip to campus from each Census block group, with walks of up to 30
+   minutes on OpenStreetMap streets. Riders can stay on a bus that starts a new
+   trip at the end of its route.
+3. **Compare:** the [code](analysis/campus_access.R) finds the last time to
+   leave home for each class, before and after the change. It averages arrivals
+   from 0 to 15 minutes before class.
+
+### Bus capacity
+
+1. **Find the first class of each student:** WWU does not publish individual
+   schedules. [Simulated students](analysis/student_trips.R) get random classes
+   that do not overlap and that match the enrollment of every class. Each
+   student makes one trip a day, to the first class.
+2. **Split walk, bus and drive:** an option that takes longer is less likely.
+   Students within a 10-minute walk always walk, and most students more than an
+   hour away on foot drive. The
+   [chart](output/figures/travel_modes.png) shows the result.
+3. **Load the buses:** the [model](analysis/bus_capacity.R) runs every bus in
+   time order. Students who came to the stop first board first. The same
+   students ride on both dates, so only the buses change.
+
 ## Run it yourself
 
-You need a recent version of R (4.1 or later) and a free
-[Census API key](https://api.census.gov/data/key_signup.html).
+You need:
+
+- A recent version of R (4.1 or later)
+- A free [Census API key](https://api.census.gov/data/key_signup.html)
+- Java 21 (JDK) for the trips to class, for example from
+  [Eclipse Temurin](https://adoptium.net/temurin/releases/?version=21)
 
 1. Install the packages:
 
    ```r
    install.packages(c(
      "cli", "data.table", "DBI", "dplyr", "ggplot2", "httr2", "igraph",
-     "patchwork", "purrr", "rlang", "RSQLite", "sf", "tibble", "tidycensus",
-     "tigris"
+     "patchwork", "purrr", "r5r", "rJava", "rlang", "RSQLite", "sf", "tibble",
+     "tidycensus", "tigris", "zip"
    ))
    ```
 
@@ -117,18 +209,22 @@ You need a recent version of R (4.1 or later) and a free
    Rscript data_prep/prep_data.R
    Rscript analysis/run_stop_change.R
    Rscript analysis/run_student_allocation.R
+   Rscript analysis/run_campus_access.R
+   Rscript analysis/run_bus_capacity.R
    ```
 
 The first script downloads the Census and college files and builds the database.
-The bus and class schedules are already in the repository. Files that already
-exist are kept, so delete one to rebuild it.
+The bus schedules, class schedules and streets are already in the repository.
+Files that already exist are kept, so delete one to rebuild it. The last two
+scripts take about a minute each, and need 4 GB of free memory. The first time,
+`r5r` also downloads its routing engine.
 
 | Folder | Contents |
 |---|---|
 | `data_prep/` | Scripts that download and load the data |
 | `sql/` | Database schema and the stop service query |
-| `analysis/` | Service comparison, student model, maps and charts |
-| `input_data/` | Bus schedules, class schedules and WWU calendar dates |
+| `analysis/` | Service comparison, student model, trips to class, maps and charts |
+| `input_data/` | Bus schedules, class schedules, streets and WWU calendar dates |
 | `output/` | Results |
 
 ## Limits
@@ -140,8 +236,12 @@ exist are kept, so delete one to rebuild it.
   compared.
 - **Fall 2026 includes later changes.** WTA also made smaller changes in
   September, and this comparison does not separate them from June's.
-- **Trips at a stop are not the same as access.** More trips do not always mean
-  a shorter journey, and a stop that lost service may be near one that did not.
+- **Full buses are simulated, not observed.** The real number of riders, the
+  share of students who drive (25% here) and the way students choose are
+  assumptions. Other passengers are not counted. With room for only 45 students
+  on each bus, more are passed up on both dates.
+- **Only trips to campus are covered.** The trip home may give a different
+  result.
 - **Student homes are estimated.** The effect of distance is an assumption,
   because I found no public data to measure it. The model also assumes that
   every enrolled student lives in the county.
@@ -151,13 +251,9 @@ exist are kept, so delete one to rebuild it.
 
 ## What comes next
 
-The next question is which student areas gained or lost bus access to WWU at
-class times. The plan is to:
-
-1. Compare walk-and-bus travel times to campus before and after, using
-   departure times that match the class schedule.
-2. Weight the changes by the estimated number of WWU students in each area.
-3. Extend the comparison to jobs and to different population groups.
+1. Check the simulation with WTA's passenger counts, mainly at Bellingham
+   Station between 9:00 and 10:00.
+2. Extend the comparison to jobs and to different population groups.
 
 ## Data sources
 
