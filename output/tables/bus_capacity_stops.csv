@@ -1,34 +1,26 @@
 period,id,name,lat,lon,passed_up
-fall_2026,1,Bellingham Station,48.75039,-122.475612,196.53
-fall_2026,672,Billy Frank Jr St at Holly St,48.745853,-122.472929,73.16
-fall_2026,670,Billy Frank Jr St at Chestnut St,48.744488,-122.474936,63.33
-fall_2026,668,Billy Frank Jr St at Laurel St,48.742462,-122.47797,42.33
-fall_2026,775,Forest St at Ellis St,48.750195,-122.472246,31.58
-spring_2026,1,Bellingham Station,48.75039,-122.475612,29.55
-spring_2026,670,Billy Frank Jr St at Chestnut St,48.744488,-122.474936,28.47
-spring_2026,672,Billy Frank Jr St at Holly St,48.745853,-122.472929,20.1
-fall_2026,634,Douglas Ave at 25th St,48.723801,-122.48576,17.74
-spring_2026,26,Guide Meridian at Pole Rd,48.890789,-122.48573,16.53
-fall_2026,26,Guide Meridian at Pole Rd,48.890789,-122.48573,16.53
-spring_2026,668,Billy Frank Jr St at Laurel St,48.742462,-122.47797,16
-spring_2026,634,Douglas Ave at 25th St,48.723801,-122.48576,14.06
-spring_2026,13,James St at Alabama St,48.762065,-122.465053,14.04
-fall_2026,13,James St at Alabama St,48.762065,-122.465053,14.04
-spring_2026,607,Magnolia St at High St,48.747589,-122.47287,8.63
-spring_2026,779,State St at Ellis St,48.752242,-122.471568,8.25
-fall_2026,321,Champion St at Prospect St,48.751817,-122.48052,7.89
-fall_2026,607,Magnolia St at High St,48.747589,-122.47287,7.58
-spring_2026,695,State St at Chestnut St,48.746983,-122.47945,6.46
-fall_2026,695,State St at Chestnut St,48.746983,-122.47945,6.24
-spring_2026,158,State St at Kansas St,48.753986,-122.46905,4.97
-fall_2026,158,State St at Kansas St,48.753986,-122.46905,4.97
-fall_2026,772,Eliza Ave at Darby Dr,48.792448,-122.497098,3.89
-fall_2026,296,Northwest Ave at 3400 Block,48.777627,-122.498803,3.82
-fall_2026,293,Elm St at Jefferson St,48.762779,-122.48848,3.13
-fall_2026,324,Dupont St at H St,48.758096,-122.486011,3.03
-fall_2026,10,Northwest Ave at Birchwood Center,48.775205,-122.496971,2.41
-fall_2026,307,Northwest Ave at Shuksan Middle School,48.779156,-122.499941,2.28
-fall_2026,666,High St at Nash Hall,48.739931,-122.483756,2.17
-spring_2026,819,Guide Meridian at Hemmi Rd,48.861958,-122.48611,2
-fall_2026,819,Guide Meridian at Hemmi Rd,48.861958,-122.48611,2
-fall_2026,773,Bakerview Rd at Eliza Ave,48.789794,-122.498365,1.81
+fall_2026,1,Bellingham Station,48.75039,-122.475612,198.52
+fall_2026,668,Billy Frank Jr St at Laurel St,48.742462,-122.47797,104.55
+fall_2026,672,Billy Frank Jr St at Holly St,48.745853,-122.472929,72.28
+fall_2026,670,Billy Frank Jr St at Chestnut St,48.744488,-122.474936,46.32
+spring_2026,1,Bellingham Station,48.75039,-122.475612,41.81
+spring_2026,668,Billy Frank Jr St at Laurel St,48.742462,-122.47797,37.32
+spring_2026,695,State St at Chestnut St,48.746983,-122.47945,24.06
+spring_2026,779,State St at Ellis St,48.752242,-122.471568,20.38
+fall_2026,775,Forest St at Ellis St,48.750195,-122.472246,18.12
+fall_2026,634,Douglas Ave at 25th St,48.723801,-122.48576,16.75
+fall_2026,50,Lakeway Dr at Lincoln St,48.74509,-122.46195,15.87
+spring_2026,158,State St at Kansas St,48.753986,-122.46905,14.62
+fall_2026,158,State St at Kansas St,48.753986,-122.46905,14.62
+spring_2026,634,Douglas Ave at 25th St,48.723801,-122.48576,13.76
+spring_2026,890,Ellis St at High St,48.747564,-122.47183,13.37
+spring_2026,670,Billy Frank Jr St at Chestnut St,48.744488,-122.474936,9.12
+fall_2026,695,State St at Chestnut St,48.746983,-122.47945,8.02
+spring_2026,13,James St at Alabama St,48.762065,-122.465053,6.37
+fall_2026,13,James St at Alabama St,48.762065,-122.465053,6.37
+spring_2026,672,Billy Frank Jr St at Holly St,48.745853,-122.472929,5.97
+spring_2026,608,Ellis St at Maple St,48.741283,-122.47198,5.61
+fall_2026,607,Magnolia St at High St,48.747589,-122.47287,4.57
+fall_2026,478,Lakeway Dr at Orleans St,48.745041,-122.45879,3.83
+spring_2026,852,Alabama St at Orleans St,48.763115,-122.45876,3.15
+fall_2026,852,Alabama St at Orleans St,48.763115,-122.45876,3.15

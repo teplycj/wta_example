@@ -63,23 +63,30 @@ read_bus_day <- function(feed_file, service_date) {
   )
 }
 
-#' Get walking times to every bus stop
+#' Get walking or driving times between places
 #'
 #' @param network Network from `build_bus_network()`.
 #' @param places,stops Data frames with `id`, `lat` and `lon`.
-#' @param max_walk Longest walk in minutes. Longer walks are `Inf`.
+#' @param max_minutes Longest trip. Longer trips are `Inf`.
+#' @param mode `"WALK"` or `"CAR"`. Driving times leave out traffic and parking.
 #' @return A matrix of minutes, with one row per place and one column per stop.
-measure_walks <- function(network, places, stops, max_walk) {
+measure_minutes <- function(
+  network,
+  places,
+  stops,
+  max_minutes,
+  mode = "WALK"
+) {
   walks <- r5r::travel_time_matrix(
     network,
     origins = places,
     destinations = stops,
-    mode = "WALK",
+    mode = mode,
     departure_datetime = as.POSIXct(
       "2026-10-14 12:00",
       tz = "America/Los_Angeles"
     ),
-    max_trip_duration = max_walk,
+    max_trip_duration = max_minutes,
     walk_speed = 4.8
   ) |>
     as.data.frame()
@@ -370,41 +377,53 @@ load_buses <- function(bus_day, riders, stop_walk, capacity) {
   )])
 }
 
-#' Spread the riders of each class over the home areas
-#'
-#' Within a class, riders aim to be on campus at different times before it
-#' starts. Areas without a trip in time have no riders for that class.
-#'
-#' @param bus_day List from `plan_bus_day()`.
-#' @param home_walk See `plan_riders()`.
-#' @param students Students in each area who may ride. Use 0 for areas where
-#'   people walk to campus.
-#' @param class_seats Named vector of seats. Names are class starts in minutes
-#'   after midnight.
+#' List the times when riders want to be on campus
+#' @param first_classes Named vector from `count_first_classes()`.
 #' @param early Minutes before class that riders aim for, in equal shares.
+#' @return A data frame with `class_start`, `target` and `share` (of all
+#'   riders).
+list_targets <- function(first_classes, early = c(0, 5, 10, 15)) {
+  targets <- expand.grid(
+    class_start = as.numeric(names(first_classes)),
+    early = early
+  )
+  targets$target <- targets$class_start - targets$early
+  targets$share <- rep(
+    first_classes / sum(first_classes) / length(early),
+    length(early)
+  )
+  targets[c("class_start", "target", "share")]
+}
+
+#' Plan the trips of all riders on one day
+#'
+#' Riders of all areas have the same class times. Areas without a trip in time
+#' for a class have no plan for it.
+#'
+#' @param day List with `bus_day` from `plan_bus_day()`, `home_walk` (see
+#'   `plan_riders()`) and `stop_walk` (see `load_buses()`).
+#' @param targets Data frame from `list_targets()`.
 #' @param ... Passed to `plan_riders()`.
-#' @return A data frame for `load_buses()`. `riders` is for the case that every
-#'   seat is a bus rider; multiply it by the share who ride.
-spread_riders <- function(
-  bus_day,
-  home_walk,
-  students,
-  class_seats,
-  early = c(0, 5, 10, 15),
-  ...
-) {
-  class_start <- as.numeric(names(class_seats))
-  cases <- expand.grid(class_start = class_start, early = early)
-  cases$target <- cases$class_start - cases$early
-  plans <- plan_riders(bus_day, home_walk, unique(cases$target), ...)
-  plans <- plans[is.finite(plans$leave) & students[plans$area] > 0, ]
-  riders <- merge(cases, plans, by = "target")
-  seats <- as.numeric(class_seats[as.character(riders$class_start)])
-  riders$riders <- seats /
-    length(early) *
-    students[riders$area] /
-    sum(students)
-  riders
+#' @return A data frame from `plan_riders()` with `class_start` and `share` (of
+#'   the riders in the area).
+plan_day <- function(day, targets, ...) {
+  plans <- plan_riders(day$bus_day, day$home_walk, unique(targets$target), ...)
+  merge(plans[is.finite(plans$leave), ], targets, by = "target")
+}
+
+#' Get the mean trip time by bus from each home area
+#'
+#' From the time to leave home to the time that riders want to be on campus.
+#'
+#' @param plans Data frame from `plan_day()`.
+#' @param n_areas Number of home areas.
+#' @return Minutes for each area, or `Inf` for areas without a trip.
+measure_bus_minutes <- function(plans, n_areas) {
+  minutes <- rep(Inf, n_areas)
+  means <- split(plans, plans$area) |>
+    purrr::map_dbl(\(x) stats::weighted.mean(x$target - x$leave, x$share))
+  minutes[as.integer(names(means))] <- means
+  minutes
 }
 
 #' Summarize one day of loaded buses
@@ -422,32 +441,15 @@ summarize_loads <- function(loaded) {
 }
 
 #' Simulate the trips to class on one day
-#'
-#' @param day List with `bus_day` from `plan_bus_day()`, `home_walk` (see
-#'   `plan_riders()`) and `stop_walk` (see `load_buses()`).
-#' @param students Students in each area who may ride.
-#' @param class_seats See `spread_riders()`.
-#' @param share Share of the class seats filled by students who come by bus.
+#' @param day See `plan_day()`.
+#' @param plans Data frame from `plan_day()`.
+#' @param riders Students in each area who take the bus that day.
 #' @param capacity See `load_buses()`.
-#' @param ... Passed to `spread_riders()`.
 #' @return A data frame from `load_buses()`.
-simulate_day <- function(
-  day,
-  students,
-  class_seats,
-  share,
-  capacity = 60,
-  ...
-) {
-  riders <- spread_riders(
-    day$bus_day,
-    day$home_walk,
-    students,
-    class_seats,
-    ...
-  )
-  riders$riders <- riders$riders * share
-  load_buses(day$bus_day, riders, day$stop_walk, capacity)
+simulate_day <- function(day, plans, riders, capacity = 60) {
+  plans$riders <- riders[plans$area] * plans$share
+  plans <- plans[plans$riders > 0, ]
+  load_buses(day$bus_day, plans, day$stop_walk, capacity)
 }
 
 #' Add extra buses where most riders are passed up
@@ -455,22 +457,15 @@ simulate_day <- function(
 #' Each extra bus follows the trip that passes up the most riders, which doubles
 #' the room on that trip.
 #'
-#' @param day,students,class_seats,share,capacity See `simulate_day()`.
+#' @param day,plans,riders,capacity See `simulate_day()`.
 #' @param most Most extra buses to add.
 #' @return A data frame with `extra_buses` and `passed_up_pct`.
-test_extra_buses <- function(
-  day,
-  students,
-  class_seats,
-  share,
-  capacity = 60,
-  most = 6
-) {
+test_extra_buses <- function(day, plans, riders, capacity = 60, most = 6) {
   trips <- seq_len(max(day$bus_day$visits$trip))
   room <- rep(capacity, length(trips))
   passed_up_pct <- rep(0, most + 1)
   for (extra in seq_along(passed_up_pct)) {
-    loaded <- simulate_day(day, students, class_seats, share, room)
+    loaded <- simulate_day(day, plans, riders, room)
     passed_up_pct[extra] <- summarize_loads(loaded)$passed_up_pct
     passed <- tapply(
       loaded$riders,
@@ -483,9 +478,47 @@ test_extra_buses <- function(
   data.frame(extra_buses = seq(0, most), passed_up_pct = passed_up_pct)
 }
 
+#' Let riders leave the bus when it is often full
+#'
+#' Repeats the day. After each round, areas where more riders are passed up
+#' have a longer trip by bus, so more of their students walk or drive.
+#'
+#' @param day,plans,capacity See `simulate_day()`.
+#' @param find_riders Function that takes the minutes to add to the bus trip of
+#'   each area and returns the riders in each area.
+#' @param penalty Minutes added to the bus trip if every rider is passed up.
+#' @param rounds Days to repeat.
+#' @return A data frame from `load_buses()` for the last day.
+avoid_full_buses <- function(
+  day,
+  plans,
+  capacity,
+  find_riders,
+  penalty = 30,
+  rounds = 12
+) {
+  areas <- seq_len(nrow(day$home_walk))
+  passed_share <- rep(0, length(areas))
+  for (round in seq_len(rounds)) {
+    riders <- find_riders(penalty * passed_share)
+    loaded <- simulate_day(day, plans, riders, capacity)
+    area <- factor(loaded$area, levels = areas)
+    passed <- tapply(
+      loaded$riders * !is.na(loaded$passed_at),
+      area,
+      sum,
+      default = 0
+    )
+    total <- tapply(loaded$riders, area, sum, default = 0)
+    # Riders learn slowly, so that the result settles.
+    passed_share <- (passed_share + as.numeric(passed / pmax(total, 1e-9))) / 2
+  }
+  loaded
+}
+
 #' Count buses that go straight to campus
 #'
-#' @param day See `simulate_day()`.
+#' @param day See `plan_day()`.
 #' @param stop_ids Stops that count as one place. A trip counts once.
 #' @param max_ride Longest ride in minutes.
 #' @param max_walk Longest walk from the last stop to campus, in minutes.
