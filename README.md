@@ -171,6 +171,9 @@ class times. The plan is to:
 | College headcounts, ages and locations | US Department of Education, IPEDS, through the [Urban Institute Education Data Portal](https://educationdata.urban.org/) |
 | Students who live with parents, by type of college | US Department of Education, NPSAS 2016, from an [AACC brief](https://files.eric.ed.gov/fulltext/ED606186.pdf) |
 | Roads and water | US Census Bureau, TIGER/Line 2024 |
+| Streets, paths and class buildings | © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), Open Database License, through [Geofabrik](https://download.geofabrik.de/north-america/us/washington.html), December 27, 2026 |
+
+WTA publishes its schedule files for download without a stated license.
 
 This is an independent project. It is not affiliated with or endorsed by WTA or
 WWU. It uses the Census Bureau Data API but is not endorsed or certified by the

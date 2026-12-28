@@ -1,0 +1,15 @@
+test,lead_before,lead_after,shorter_pct,longer_pct,no_trip_before_pct,no_trip_after_pct
+main,45.84,45.34,1.19,0.14,6.53,6.53
+commuters,54.14,53.5,1.46,0.17,8.2,8.19
+spring_class_times,45.89,45.37,1.2,0.13,6.54,6.53
+walk_20_min,44.75,44.17,2.01,0.11,8.11,8.34
+walk_45_min,46.76,46.31,0.73,0.09,5.18,5.16
+campus_north,44.15,44.39,0.77,0.81,6.45,6.47
+campus_south,45.53,46.15,1.08,3.6,6.58,6.61
+any_time_in_hour_before,68.13,67.59,0.96,0.26,6.93,6.93
+exactly_at_class_start,39.17,38.13,8.05,0.65,6.37,6.41
+students_weak,47.65,47.15,1.1,0.14,7.23,7.22
+students_strong,43.22,42.7,1.31,0.13,5.55,5.55
+students_power,46.09,45.6,1.08,0.12,6.98,6.98
+students_parents_equal,46.37,45.87,1.21,0.14,6.92,6.92
+students_parents_4x,44.84,44.34,1.09,0.13,5.74,5.73

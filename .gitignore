@@ -8,5 +8,7 @@ input_data/*
 !input_data/class_schedule/
 !input_data/wta_schedule/
 !input_data/wwu_events/
+!input_data/osm/
 *.sqlite
 *.gpkg
+output/r5r/
