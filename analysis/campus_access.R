@@ -8,15 +8,19 @@
 #'
 #' @param class_file CSV from `download_wwu_list()`.
 #' @param buildings Data frame with `building`, `latitude` and `longitude`.
+#' @param weekdays Days to count.
 #' @return A data frame with `building`, `start_min` (minutes after midnight)
 #'   and `seats`.
-count_class_seats <- function(class_file, buildings) {
+count_class_seats <- function(
+  class_file,
+  buildings,
+  weekdays = c("mon", "tue", "wed", "thu", "fri")
+) {
   classes <- data.table::fread(class_file, data.table = FALSE)
   in_person <- classes$method == "Face to Face Instruction" &
     classes$campus == "Main Campus" &
     classes$building %in% buildings$building &
     !is.na(classes$begin)
-  weekdays <- c("mon", "tue", "wed", "thu", "fri")
   # Some sections have two rows for one meeting, such as two rooms.
   meetings <- classes[in_person, c("crn", "begin", weekdays)]
   classes <- classes[in_person, ][!duplicated(meetings), ]
@@ -25,6 +29,7 @@ count_class_seats <- function(class_file, buildings) {
     start_min = classes$begin %/% 100 * 60 + classes$begin %% 100,
     seats = classes$enrolled * rowSums(classes[weekdays])
   )
+  seats <- seats[seats$seats > 0, ]
   stats::aggregate(seats ~ building + start_min, seats, sum)
 }
 
