@@ -172,6 +172,8 @@ class times. The plan is to:
 | Students who live with parents, by type of college | US Department of Education, NPSAS 2016, from an [AACC brief](https://files.eric.ed.gov/fulltext/ED606186.pdf) |
 | Roads and water | US Census Bureau, TIGER/Line 2024 |
 
+WTA publishes its schedule files for download without a stated license.
+
 This is an independent project. It is not affiliated with or endorsed by WTA or
 WWU. It uses the Census Bureau Data API but is not endorsed or certified by the
 Census Bureau.
